@@ -1,0 +1,21 @@
+[project]
+name = "mcp-fhir"
+version = "0.1.0"
+description = "MCP server for secure FHIR resource read/write operations"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastmcp>=2.12.4",
+    "fhir-validator>=0.2.2",
+    "httpx>=0.28.1",
+    "mcp[cli]>=1.16.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "respx>=0.21.0",
+    "ruff>=0.3.0",
+]
