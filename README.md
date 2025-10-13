@@ -40,6 +40,20 @@ pip install -e .
 
 ## Configuration
 
+### Environment File
+
+The server can load environment variables from a file using the `--env-file` command line flag:
+
+```bash
+# Load environment variables from a specific file
+uv run fastmcp run server.py --env-file /path/to/your/.env
+
+# Or for development
+uv run fastmcp dev server.py --env-file /path/to/your/.env
+```
+
+If no `--env-file` flag is provided, the server will use system environment variables only.
+
 Create a `.env` file:
 
 ```bash
@@ -102,6 +116,28 @@ Edit your Claude Desktop config file:
 **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
 **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 **Linux**: `~/.config/Claude/claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "fhir": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/absolute/path/to/mcp-fhir",
+        "run",
+        "fastmcp",
+        "run",
+        "server.py",
+        "--env-file",
+        "/absolute/path/to/mcp-fhir/.env"
+      ]
+    }
+  }
+}
+```
+
+**Alternative:** You can also set environment variables directly in the config:
 
 ```json
 {

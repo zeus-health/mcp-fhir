@@ -221,6 +221,176 @@ class TestWriteFHIRResource:
                                     == "Bearer test-token-123"
                                 )
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_resource_with_builder_id(self, valid_patient_resource):
+        """Test creating a resource with builder_id parameter."""
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            mock_response = valid_patient_resource.copy()
+                            mock_response["id"] = "new-patient-123"
+
+                            route = respx.post(
+                                "http://test-fhir.com/fhir/Patient"
+                            ).mock(return_value=httpx.Response(201, json=mock_response))
+
+                            result = await server.write_fhir_resource.fn(
+                                valid_patient_resource, "builder-123"
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "new-patient-123" in result
+                            
+                            # Verify that the Zus-Account header is set correctly
+                            request = route.calls.last.request
+                            assert request.headers["Zus-Account"] == "builder-123"
+                            
+                            # Verify that the request body does NOT include builderID
+                            request_body = json.loads(request.content)
+                            assert "builderID" not in request_body
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_resource_without_builder_id(self, valid_patient_resource):
+        """Test creating a resource without builder_id parameter (should not include Zus-Account header)."""
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            mock_response = valid_patient_resource.copy()
+                            mock_response["id"] = "new-patient-123"
+
+                            route = respx.post(
+                                "http://test-fhir.com/fhir/Patient"
+                            ).mock(return_value=httpx.Response(201, json=mock_response))
+
+                            result = await server.write_fhir_resource.fn(
+                                valid_patient_resource
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "new-patient-123" in result
+                            
+                            # Verify that the Zus-Account header is NOT set
+                            request = route.calls.last.request
+                            assert "Zus-Account" not in request.headers
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_update_resource_with_builder_id(self, valid_patient_with_id):
+        """Test updating a resource with builder_id parameter."""
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            route = respx.put(
+                                "http://test-fhir.com/fhir/Patient/patient-123"
+                            ).mock(
+                                return_value=httpx.Response(200, json=valid_patient_with_id)
+                            )
+
+                            result = await server.write_fhir_resource.fn(
+                                valid_patient_with_id, "builder-456"
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "patient-123" in result
+                            
+                            # Verify that the Zus-Account header is set correctly
+                            request = route.calls.last.request
+                            assert request.headers["Zus-Account"] == "builder-456"
+                            
+                            # Verify that the request body does NOT include builderID
+                            request_body = json.loads(request.content)
+                            assert "builderID" not in request_body
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_observation_with_builder_id(self):
+        """Test creating an Observation resource with builder_id parameter."""
+        observation_resource = {
+            "resourceType": "Observation",
+            "status": "final",
+            "code": {
+                "coding": [{"system": "http://loinc.org", "code": "33747-0", "display": "Temperature"}]
+            },
+            "valueQuantity": {
+                "value": 98.6,
+                "unit": "F",
+                "system": "http://unitsofmeasure.org",
+                "code": "[degF]"
+            }
+        }
+
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            mock_response = observation_resource.copy()
+                            mock_response["id"] = "obs-123"
+
+                            route = respx.post(
+                                "http://test-fhir.com/fhir/Observation"
+                            ).mock(return_value=httpx.Response(201, json=mock_response))
+
+                            result = await server.write_fhir_resource.fn(
+                                observation_resource, "builder-789"
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "obs-123" in result
+                            
+                            # Verify that the Zus-Account header is set correctly
+                            request = route.calls.last.request
+                            assert request.headers["Zus-Account"] == "builder-789"
+                            
+                            # Verify that the request body does NOT include builderID
+                            request_body = json.loads(request.content)
+                            assert "builderID" not in request_body
+
+    @pytest.mark.asyncio
+    async def test_builder_id_does_not_modify_original_resource(self, valid_patient_resource):
+        """Test that providing builder_id does not modify the original resource object."""
+        original_resource = valid_patient_resource.copy()
+        
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", False):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            with respx.mock:
+                                respx.post("http://test-fhir.com/fhir/Patient").mock(
+                                    return_value=httpx.Response(201, json={"id": "123"})
+                                )
+                                
+                                await server.write_fhir_resource.fn(
+                                    valid_patient_resource, "builder-123"
+                                )
+                                
+                                # Verify original resource is unchanged
+                                assert "builderID" not in original_resource
+                                assert original_resource == valid_patient_resource
+
 
 class TestReadFHIRResource:
     """Tests for read_fhir_resource tool."""
@@ -264,6 +434,46 @@ class TestReadFHIRResource:
 
                 assert "Error" in result
                 assert "not found" in result.lower()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_read_resource_with_builder_id(self, valid_patient_with_id):
+        """Test reading a resource with builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                route = respx.get("http://test-fhir.com/fhir/Patient/patient-123").mock(
+                    return_value=httpx.Response(200, json=valid_patient_with_id)
+                )
+
+                result = await server.read_fhir_resource.fn("Patient", "patient-123", "builder-123")
+
+                assert route.called
+                assert "Patient" in result
+                assert "patient-123" in result
+                
+                # Verify that the Zus-Account header is set correctly
+                request = route.calls.last.request
+                assert request.headers["Zus-Account"] == "builder-123"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_read_resource_without_builder_id(self, valid_patient_with_id):
+        """Test reading a resource without builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                route = respx.get("http://test-fhir.com/fhir/Patient/patient-123").mock(
+                    return_value=httpx.Response(200, json=valid_patient_with_id)
+                )
+
+                result = await server.read_fhir_resource.fn("Patient", "patient-123")
+
+                assert route.called
+                assert "Patient" in result
+                assert "patient-123" in result
+                
+                # Verify that the Zus-Account header is NOT set
+                request = route.calls.last.request
+                assert "Zus-Account" not in request.headers
 
 
 class TestSearchFHIRResources:
@@ -327,6 +537,58 @@ class TestSearchFHIRResources:
 
             assert "Error" in result
             assert "not allowed" in result.lower()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_search_with_builder_id(self):
+        """Test searching with builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                bundle = {
+                    "resourceType": "Bundle",
+                    "type": "searchset",
+                    "total": 1,
+                    "entry": [{"resource": {"resourceType": "Patient", "id": "1"}}],
+                }
+
+                route = respx.get("http://test-fhir.com/fhir/Patient").mock(
+                    return_value=httpx.Response(200, json=bundle)
+                )
+
+                result = await server.search_fhir_resources.fn("Patient", None, "builder-123")
+
+                assert route.called
+                assert "Found 1 Patient" in result
+                
+                # Verify that the Zus-Account header is set correctly
+                request = route.calls.last.request
+                assert request.headers["Zus-Account"] == "builder-123"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_search_without_builder_id(self):
+        """Test searching without builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                bundle = {
+                    "resourceType": "Bundle",
+                    "type": "searchset",
+                    "total": 1,
+                    "entry": [{"resource": {"resourceType": "Patient", "id": "1"}}],
+                }
+
+                route = respx.get("http://test-fhir.com/fhir/Patient").mock(
+                    return_value=httpx.Response(200, json=bundle)
+                )
+
+                result = await server.search_fhir_resources.fn("Patient")
+
+                assert route.called
+                assert "Found 1 Patient" in result
+                
+                # Verify that the Zus-Account header is NOT set
+                request = route.calls.last.request
+                assert "Zus-Account" not in request.headers
 
 
 class TestGetFHIRConfig:

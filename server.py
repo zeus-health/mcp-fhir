@@ -7,11 +7,18 @@ from fhir_validator import (
 import httpx
 import json
 import os
+import argparse
 from typing import Any
 from dotenv import load_dotenv
 
-# Load environment variables from .env file
-load_dotenv()
+# Parse command line arguments
+parser = argparse.ArgumentParser(description='FHIR MCP Server')
+parser.add_argument('--env-file', type=str, help='Path to environment file to load')
+args, unknown = parser.parse_known_args()
+
+# Load environment variables from .env file only if --env-file flag is provided
+if args.env_file:
+    load_dotenv(args.env_file)
 
 # Configuration from environment variables
 FHIR_BASE_URL = os.getenv("FHIR_BASE_URL", "http://localhost:8080/fhir")
@@ -63,7 +70,7 @@ def is_http_method_allowed(method: str) -> bool:
         return False
 
 
-def get_fhir_headers() -> dict[str, str]:
+def get_fhir_headers(builder_id: str | None = None) -> dict[str, str]:
     """Get headers for FHIR API requests."""
     headers = {
         "Content-Type": "application/fhir+json",
@@ -71,6 +78,8 @@ def get_fhir_headers() -> dict[str, str]:
     }
     if FHIR_AUTH_TOKEN:
         headers["Authorization"] = f"Bearer {FHIR_AUTH_TOKEN}"
+    if builder_id:
+        headers["Zus-Account"] = builder_id
     return headers
 
 
@@ -127,7 +136,7 @@ def calculate_name_similarity(patient_name: dict, search_first: str, search_last
 
 
 @mcp.tool()
-async def write_fhir_resource(resource: dict[str, Any]) -> str:
+async def write_fhir_resource(resource: dict[str, Any], builder_id: str | None = None) -> str:
     """
     Write a FHIR resource to the FHIR server.
 
@@ -139,6 +148,7 @@ async def write_fhir_resource(resource: dict[str, Any]) -> str:
 
     Args:
         resource: A FHIR resource as a JSON object (dict)
+        builder_id: Optional Zus customer/builder ID (string) to create the resource in that builder's space
 
     Returns:
         A status message indicating success or detailed error information
@@ -184,7 +194,7 @@ async def write_fhir_resource(resource: dict[str, Any]) -> str:
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.request(
-                method=method, url=url, json=resource, headers=get_fhir_headers()
+                method=method, url=url, json=resource, headers=get_fhir_headers(builder_id)
             )
 
             # Handle different response codes
@@ -245,13 +255,14 @@ async def write_fhir_resource(resource: dict[str, Any]) -> str:
 
 
 @mcp.tool()
-async def read_fhir_resource(resource_type: str, resource_id: str) -> str:
+async def read_fhir_resource(resource_type: str, resource_id: str, builder_id: str | None = None) -> str:
     """
     Read a FHIR resource by type and ID from the FHIR server.
 
     Args:
         resource_type: The FHIR resource type (e.g., "Patient", "Observation")
         resource_id: The ID of the resource to read
+        builder_id: Optional Zus customer/builder ID (string) to read from that builder's space
 
     Returns:
         The FHIR resource as JSON or an error message
@@ -267,7 +278,7 @@ async def read_fhir_resource(resource_type: str, resource_id: str) -> str:
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.get(url, headers=get_fhir_headers())
+            response = await client.get(url, headers=get_fhir_headers(builder_id))
 
             if response.status_code == 200:
                 resource_data = response.json()
@@ -299,7 +310,7 @@ async def read_fhir_resource(resource_type: str, resource_id: str) -> str:
 
 @mcp.tool()
 async def search_fhir_resources(
-    resource_type: str, search_params: dict[str, str] | None = None
+    resource_type: str, search_params: dict[str, str] | None = None, builder_id: str | None = None
 ) -> str:
     """
     Search for FHIR resources using query parameters.
@@ -307,6 +318,7 @@ async def search_fhir_resources(
     Args:
         resource_type: The FHIR resource type to search (e.g., "Patient", "Observation")
         search_params: Optional dictionary of search parameters (e.g., {"name": "Smith", "gender": "female"})
+        builder_id: Optional Zus customer/builder ID (string) to search in that builder's space
 
     Returns:
         A FHIR Bundle containing matching resources or an error message
@@ -323,7 +335,7 @@ async def search_fhir_resources(
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(
-                url, params=search_params or {}, headers=get_fhir_headers()
+                url, params=search_params or {}, headers=get_fhir_headers(builder_id)
             )
 
             if response.status_code == 200:
@@ -381,7 +393,7 @@ async def get_patient_zus_upid(
     Args:
         first_name: Patient's first name
         last_name: Patient's last name  
-        builder_id: Optional builder ID to filter the search
+        builder_id: Optional builder ID (string) to filter the search
         
     Returns:
         The Zus UPID value or an error message if not found
@@ -406,7 +418,7 @@ async def get_patient_zus_upid(
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(
-                url, params=search_params, headers=get_fhir_headers()
+                url, params=search_params, headers=get_fhir_headers(builder_id)
             )
 
             if response.status_code == 200:
