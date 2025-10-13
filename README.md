@@ -189,6 +189,45 @@ Search resources with query parameters.
 
 ---
 
+### `get_patient_zus_upid`
+
+Get the Zus UPID (Universal Patient ID) for a Patient resource from FHIR server.
+
+**Parameters:**
+- `first_name` (string): Patient's first name
+- `last_name` (string): Patient's last name
+- `builder_id` (string, optional): Builder ID to filter the search
+
+**Behavior:**
+1. Searches for Patient resources using `name` parameter (concatenated first and last name)
+2. Optionally filters by `builderID` parameter if provided
+3. Extracts Zus UPID from Patient's identifiers with system `https://zusapi.com/fhir/identifier/universal-id`
+4. When multiple patients are found, uses intelligent name matching to find the best match
+5. Returns the Zus UPID value or appropriate error message
+
+**Example usage:**
+```
+get_patient_zus_upid("John", "Smith")
+get_patient_zus_upid("John", "Smith", "builder-123")
+```
+
+**Response formats:**
+- Single patient found: `Zus UPID: zus-upid-12345`
+- Multiple patients with good name match: `Zus UPID: zus-upid-12345 (Best match: John Smith)` + other matches if any
+- Multiple patients with no clear match: Lists all found patients with their Zus UPIDs
+- No patients found: `Error: No Patient found with name 'John Smith'`
+- No Zus UPID: `Error: No Zus UPID found for Patient(s) with name 'John Smith'`
+
+**Name Matching Logic:**
+- Exact name matches get highest priority (score 1.0)
+- Partial matches (e.g., "John" matching "Johnny") get medium priority (score 0.7 for given name)
+- Family name matches are weighted more heavily than given name matches
+- Partial matches are permissive: shorter names can match longer ones (e.g., "John" matches "Johnny")
+- If the best match has a score ≥ 0.5, it's returned as the primary result
+- Other decent matches (score ≥ 0.3) are listed as alternatives
+
+---
+
 ### `get_fhir_config`
 
 View current configuration.
