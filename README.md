@@ -22,12 +22,21 @@ MCP server providing secure read/write access to FHIR APIs with built-in validat
 ### Setup
 
 ```bash
-# Clone and install
+# Clone the repository
+git clone <repository-url>
+cd mcp-fhir
+
+# Install dependencies (production only)
 uv sync
+
+# For development (includes test tools, linter, etc.)
+uv sync --extra dev
 
 # Or with pip
 pip install -e .
 ```
+
+**Note:** The `make` commands will automatically install development dependencies when needed, so you can also just run `make test` directly after cloning.
 
 ## Configuration
 
@@ -70,12 +79,20 @@ Examples:
 
 ### Development
 ```bash
-fastmcp dev server.py
+# Using make (recommended)
+make dev
+
+# Or directly
+uv run fastmcp dev server.py
 ```
 
 ### Production
 ```bash
-fastmcp run server.py
+# Using make (recommended)
+make run
+
+# Or directly
+uv run fastmcp run server.py
 ```
 
 ## Claude Desktop Integration
@@ -222,7 +239,7 @@ If validation schema loading fails at startup, a warning is logged and validatio
 ### Testing
 
 ```bash
-# Run tests
+# Run tests (automatically installs dev dependencies if needed)
 make test
 
 # With coverage
@@ -238,12 +255,14 @@ uv run pytest
 uv run pytest --cov=. --cov-report=term-missing
 ```
 
+**Note:** All `make` commands automatically install development dependencies when needed, so new developers can simply run `make test` after cloning the repository.
+
 ### Code Quality
 
 ```bash
-make lint    # Run linter
-make format  # Format code
-make check   # Lint + format check
+make lint    # Run linter (automatically installs dev dependencies)
+make format  # Format code (automatically installs dev dependencies)
+make check   # Lint + format check (automatically installs dev dependencies)
 ```
 
 ### Project Structure

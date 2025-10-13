@@ -35,13 +35,13 @@ install-dev:
 	uv sync --extra dev
 
 # Testing
-test:
+test: install-dev
 	uv run pytest
 
-test-cov:
+test-cov: install-dev
 	uv run pytest --cov=. --cov-report=term-missing --cov-report=html
 
-test-watch:
+test-watch: install-dev
 	uv run pytest-watch
 
 # Development
@@ -52,13 +52,14 @@ run:
 	uv run fastmcp run server.py
 
 # Code Quality
-lint:
+lint: install-dev
 	uv run ruff check .
 
-format:
+format: install-dev
 	uv run ruff format .
 
-check: lint
+check: install-dev
+	uv run ruff check .
 	uv run ruff format --check .
 
 # Cleanup

@@ -2,7 +2,7 @@ from fastmcp import FastMCP
 from fhir_validator import (
     load_consolidated_fhir_schema,
     compile_fhir_schema,
-    validate_fhir_resource
+    validate_fhir_resource,
 )
 import httpx
 import json
@@ -18,7 +18,11 @@ FHIR_AUTH_TOKEN = os.getenv("FHIR_AUTH_TOKEN", "")
 # HTTP Methods configuration (takes precedence over ALLOW_READ/ALLOW_WRITE)
 # Format: comma-separated list like "GET,POST,PUT" or empty for default behavior
 FHIR_ALLOWED_METHODS = os.getenv("FHIR_ALLOWED_METHODS", "")
-_allowed_methods_set = set(m.strip().upper() for m in FHIR_ALLOWED_METHODS.split(",") if m.strip()) if FHIR_ALLOWED_METHODS else None
+_allowed_methods_set = (
+    set(m.strip().upper() for m in FHIR_ALLOWED_METHODS.split(",") if m.strip())
+    if FHIR_ALLOWED_METHODS
+    else None
+)
 
 mcp = FastMCP("FHIR MCP Server")
 
@@ -59,7 +63,7 @@ def get_fhir_headers() -> dict[str, str]:
     """Get headers for FHIR API requests."""
     headers = {
         "Content-Type": "application/fhir+json",
-        "Accept": "application/fhir+json"
+        "Accept": "application/fhir+json",
     }
     if FHIR_AUTH_TOKEN:
         headers["Authorization"] = f"Bearer {FHIR_AUTH_TOKEN}"
@@ -97,7 +101,9 @@ async def write_fhir_resource(resource: dict[str, Any]) -> str:
     # Validate the resource first
     if compiled_validator:
         try:
-            is_valid, error_message = validate_fhir_resource(resource, compiled_validator)
+            is_valid, error_message = validate_fhir_resource(
+                resource, compiled_validator
+            )
 
             if not is_valid:
                 return f"Validation failed:\n{error_message}"
@@ -122,10 +128,7 @@ async def write_fhir_resource(resource: dict[str, Any]) -> str:
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.request(
-                method=method,
-                url=url,
-                json=resource,
-                headers=get_fhir_headers()
+                method=method, url=url, json=resource, headers=get_fhir_headers()
             )
 
             # Handle different response codes
@@ -156,7 +159,9 @@ async def write_fhir_resource(resource: dict[str, Any]) -> str:
                     return f"Error: Endpoint {url} not found. Verify the resource type is correct."
 
             elif response.status_code == 401:
-                return "Error: Authentication failed. Check FHIR_AUTH_TOKEN configuration."
+                return (
+                    "Error: Authentication failed. Check FHIR_AUTH_TOKEN configuration."
+                )
 
             elif response.status_code == 403:
                 return "Error: Authorization failed. Insufficient permissions to write this resource."
@@ -206,10 +211,7 @@ async def read_fhir_resource(resource_type: str, resource_id: str) -> str:
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.get(
-                url,
-                headers=get_fhir_headers()
-            )
+            response = await client.get(url, headers=get_fhir_headers())
 
             if response.status_code == 200:
                 resource_data = response.json()
@@ -219,7 +221,9 @@ async def read_fhir_resource(resource_type: str, resource_id: str) -> str:
                 return f"Error: Resource {resource_type}/{resource_id} not found."
 
             elif response.status_code == 401:
-                return "Error: Authentication failed. Check FHIR_AUTH_TOKEN configuration."
+                return (
+                    "Error: Authentication failed. Check FHIR_AUTH_TOKEN configuration."
+                )
 
             elif response.status_code == 403:
                 return "Error: Authorization failed. Insufficient permissions to read this resource."
@@ -238,7 +242,9 @@ async def read_fhir_resource(resource_type: str, resource_id: str) -> str:
 
 
 @mcp.tool()
-async def search_fhir_resources(resource_type: str, search_params: dict[str, str] | None = None) -> str:
+async def search_fhir_resources(
+    resource_type: str, search_params: dict[str, str] | None = None
+) -> str:
     """
     Search for FHIR resources using query parameters.
 
@@ -261,9 +267,7 @@ async def search_fhir_resources(resource_type: str, search_params: dict[str, str
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(
-                url,
-                params=search_params or {},
-                headers=get_fhir_headers()
+                url, params=search_params or {}, headers=get_fhir_headers()
             )
 
             if response.status_code == 200:
@@ -283,13 +287,17 @@ async def search_fhir_resources(resource_type: str, search_params: dict[str, str
                     return f"Invalid search parameters (400): {response.text}"
 
             elif response.status_code == 401:
-                return "Error: Authentication failed. Check FHIR_AUTH_TOKEN configuration."
+                return (
+                    "Error: Authentication failed. Check FHIR_AUTH_TOKEN configuration."
+                )
 
             elif response.status_code == 403:
                 return "Error: Authorization failed. Insufficient permissions to search resources."
 
             elif response.status_code == 404:
-                return f"Error: Resource type {resource_type} not found or not supported."
+                return (
+                    f"Error: Resource type {resource_type} not found or not supported."
+                )
 
             else:
                 return f"Server error ({response.status_code}):\n{response.text}"
@@ -316,7 +324,7 @@ async def get_fhir_config() -> str:
 - Base URL: {FHIR_BASE_URL}
 - Read Allowed: {FHIR_ALLOW_READ}
 - Write Allowed: {FHIR_ALLOW_WRITE}
-- Authentication: {'Configured' if FHIR_AUTH_TOKEN else 'Not configured'}"""
+- Authentication: {"Configured" if FHIR_AUTH_TOKEN else "Not configured"}"""
 
     if _allowed_methods_set is not None:
         config += f"\n- Allowed HTTP Methods: {', '.join(sorted(_allowed_methods_set))} (overrides Read/Write settings)"
