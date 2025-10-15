@@ -1,16 +1,25 @@
 # MCP FHIR Server
 
-MCP server providing secure read/write access to FHIR APIs with built-in validation.
+A generic MCP server providing secure read/write access to any FHIR-compliant API with built-in validation.
+
+This server works with **any FHIR server**, not just Zus Health. For Zus-specific features (like getting UPIDs), see the Zus Extensions section below.
 
 ## Features
 
+### Core FHIR Features
 - **FHIR resource validation** using consolidated FHIR schemas
 - **Create and update** resources (POST/PUT)
 - **Read** resources by type and ID
 - **Search** resources with query parameters
 - **Granular permissions** via environment configuration
 - **Bearer token authentication**
+- **Custom HTTP headers** for multi-tenant or vendor-specific requirements
 - **Detailed error messages** for debugging and LLM-based correction
+
+### Zus Health Extensions (Optional)
+- **Zus UPID lookup** - Get Universal Patient IDs from Zus FHIR servers
+- **Intelligent name matching** - Find best patient match when multiple results exist
+- **Builder ID support** - Multi-tenant access via `Zus-Account` header
 
 ## Installation
 
@@ -167,12 +176,19 @@ Restart Claude Desktop after editing.
 
 ## Tools
 
-### `write_fhir_resource`
+### Core FHIR Tools
+
+These tools work with any FHIR-compliant server:
+
+#### `write_fhir_resource`
 
 Create or update a FHIR resource.
 
 **Parameters:**
 - `resource` (object): FHIR resource JSON
+- `custom_headers` (object, optional): Custom HTTP headers for the request
+  - For Zus servers: `{"Zus-Account": "builder-id"}` for multi-tenant access
+  - For other servers: Any vendor-specific headers your FHIR server requires
 
 **Behavior:**
 1. Validates resource against FHIR schema
@@ -180,7 +196,7 @@ Create or update a FHIR resource.
 3. Returns validation errors for correction if invalid
 4. Returns server response on success (if `FHIR_ALLOW_READ=true`)
 
-**Example resource:**
+**Example:**
 ```json
 {
   "resourceType": "Patient",
@@ -193,50 +209,57 @@ Create or update a FHIR resource.
 
 ---
 
-### `read_fhir_resource`
+#### `read_fhir_resource`
 
 Read a resource by type and ID.
 
 **Parameters:**
 - `resource_type` (string): e.g., "Patient", "Observation"
 - `resource_id` (string): Resource ID
+- `custom_headers` (object, optional): Custom HTTP headers for the request
 
 **Returns:** JSON resource or error message
 
 ---
 
-### `search_fhir_resources`
+#### `search_fhir_resources`
 
 Search resources with query parameters.
 
 **Parameters:**
 - `resource_type` (string): Resource type to search
 - `search_params` (object, optional): Query parameters
-
-**Example search_params:**
-```json
-{
-  "name": "Smith",
-  "gender": "female"
-}
-```
+  - Example: `{"name": "Smith", "gender": "female"}`
+- `custom_headers` (object, optional): Custom HTTP headers for the request
 
 **Returns:** FHIR Bundle with matching resources
 
 ---
 
-### `get_patient_zus_upid`
+#### `get_fhir_config`
 
-Get the Zus UPID (Universal Patient ID) for a Patient resource from FHIR server.
+View current configuration.
+
+**Returns:** Configuration summary including base URL, permissions, and allowed methods.
+
+---
+
+### Zus Health Extensions
+
+**These tools are specific to Zus Health FHIR servers and will not work with other FHIR implementations.**
+
+#### `get_patient_zus_upid`
+
+Get the Zus UPID (Universal Patient ID) for a Patient resource from Zus FHIR server.
 
 **Parameters:**
 - `first_name` (string): Patient's first name
 - `last_name` (string): Patient's last name
-- `builder_id` (string, optional): Builder ID to filter the search
+- `builder_id` (string, optional): Zus builder ID to filter the search
 
 **Behavior:**
 1. Searches for Patient resources using `name` parameter (concatenated first and last name)
-2. Optionally filters by `builderID` parameter if provided
+2. Optionally filters by Zus `builderID` parameter if provided
 3. Extracts Zus UPID from Patient's identifiers with system `https://zusapi.com/fhir/identifier/universal-id`
 4. When multiple patients are found, uses intelligent name matching to find the best match
 5. Returns the Zus UPID value or appropriate error message
@@ -262,14 +285,6 @@ get_patient_zus_upid("John", "Smith", "builder-123")
 - If the best match has a score ≥ 0.5, it's returned as the primary result
 - Other decent matches (score ≥ 0.3) are listed as alternatives
 
----
-
-### `get_fhir_config`
-
-View current configuration.
-
-**Returns:** Configuration summary including base URL, permissions, and allowed methods.
-
 ## Technical Details
 
 ### HTTP Headers
@@ -279,6 +294,17 @@ All requests include:
 Content-Type: application/fhir+json
 Accept: application/fhir+json
 Authorization: Bearer {token}  (if FHIR_AUTH_TOKEN set)
+```
+
+**Custom Headers:**
+You can provide additional custom headers via the `custom_headers` parameter in any tool. This is useful for:
+- Multi-tenant systems (e.g., Zus's `Zus-Account` header)
+- Vendor-specific authentication or routing headers
+- Any other FHIR server-specific requirements
+
+**Example (Zus):**
+```json
+{"Zus-Account": "builder-123"}
 ```
 
 ### Timeouts
@@ -344,12 +370,27 @@ make check   # Lint + format check (automatically installs dev dependencies)
 
 ```
 mcp-fhir/
-├── server.py          # MCP server implementation
+├── server.py          # Generic MCP FHIR server implementation
+├── zus_extensions.py  # Zus Health-specific tools (optional)
 ├── fhir_validator.py  # FHIR validation logic
 ├── pyproject.toml     # Dependencies
 ├── .env.example       # Example configuration
 └── tests/             # Test suite
 ```
+
+### Architecture
+
+The server is designed with modularity in mind:
+
+- **server.py**: Contains generic FHIR operations that work with any FHIR server
+- **zus_extensions.py**: Contains Zus Health-specific functionality (UPID lookup, etc.)
+- **Generic tools** accept `custom_headers` for flexibility with different FHIR vendors
+- **Zus tools** use `builder_id` for Zus-specific multi-tenancy
+
+This separation allows you to:
+1. Use the generic tools with any FHIR server
+2. Add your own vendor-specific extensions by following the zus_extensions.py pattern
+3. Keep the core FHIR functionality clean and standards-compliant
 
 ## License
 
