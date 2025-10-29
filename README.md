@@ -1,8 +1,9 @@
 # MCP FHIR Server
 
-A generic MCP server providing secure read/write access to any FHIR-compliant API with built-in validation.
+A generic MCP server providing read/write access to any FHIR-compliant API with built-in validation.
 
 This server works with **any FHIR server**, not just Zus Health. For Zus-specific features (like getting UPIDs), see the Zus Extensions section below.
+
 
 ## Features
 
