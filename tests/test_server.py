@@ -221,6 +221,176 @@ class TestWriteFHIRResource:
                                     == "Bearer test-token-123"
                                 )
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_resource_with_builder_id(self, valid_patient_resource):
+        """Test creating a resource with builder_id parameter."""
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            mock_response = valid_patient_resource.copy()
+                            mock_response["id"] = "new-patient-123"
+
+                            route = respx.post(
+                                "http://test-fhir.com/fhir/Patient"
+                            ).mock(return_value=httpx.Response(201, json=mock_response))
+
+                            result = await server.write_fhir_resource.fn(
+                                valid_patient_resource, {"Zus-Account": "builder-123"}
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "new-patient-123" in result
+                            
+                            # Verify that the Zus-Account header is set correctly
+                            request = route.calls.last.request
+                            assert request.headers["Zus-Account"] == "builder-123"
+                            
+                            # Verify that the request body does NOT include builderID
+                            request_body = json.loads(request.content)
+                            assert "builderID" not in request_body
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_resource_without_builder_id(self, valid_patient_resource):
+        """Test creating a resource without builder_id parameter (should not include Zus-Account header)."""
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            mock_response = valid_patient_resource.copy()
+                            mock_response["id"] = "new-patient-123"
+
+                            route = respx.post(
+                                "http://test-fhir.com/fhir/Patient"
+                            ).mock(return_value=httpx.Response(201, json=mock_response))
+
+                            result = await server.write_fhir_resource.fn(
+                                valid_patient_resource
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "new-patient-123" in result
+                            
+                            # Verify that the Zus-Account header is NOT set
+                            request = route.calls.last.request
+                            assert "Zus-Account" not in request.headers
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_update_resource_with_builder_id(self, valid_patient_with_id):
+        """Test updating a resource with builder_id parameter."""
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            route = respx.put(
+                                "http://test-fhir.com/fhir/Patient/patient-123"
+                            ).mock(
+                                return_value=httpx.Response(200, json=valid_patient_with_id)
+                            )
+
+                            result = await server.write_fhir_resource.fn(
+                                valid_patient_with_id, {"Zus-Account": "builder-456"}
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "patient-123" in result
+                            
+                            # Verify that the Zus-Account header is set correctly
+                            request = route.calls.last.request
+                            assert request.headers["Zus-Account"] == "builder-456"
+                            
+                            # Verify that the request body does NOT include builderID
+                            request_body = json.loads(request.content)
+                            assert "builderID" not in request_body
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_create_observation_with_builder_id(self):
+        """Test creating an Observation resource with builder_id parameter."""
+        observation_resource = {
+            "resourceType": "Observation",
+            "status": "final",
+            "code": {
+                "coding": [{"system": "http://loinc.org", "code": "33747-0", "display": "Temperature"}]
+            },
+            "valueQuantity": {
+                "value": 98.6,
+                "unit": "F",
+                "system": "http://unitsofmeasure.org",
+                "code": "[degF]"
+            }
+        }
+
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", True):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            mock_response = observation_resource.copy()
+                            mock_response["id"] = "obs-123"
+
+                            route = respx.post(
+                                "http://test-fhir.com/fhir/Observation"
+                            ).mock(return_value=httpx.Response(201, json=mock_response))
+
+                            result = await server.write_fhir_resource.fn(
+                                observation_resource, {"Zus-Account": "builder-789"}
+                            )
+
+                            assert route.called
+                            assert "Success" in result
+                            assert "obs-123" in result
+                            
+                            # Verify that the Zus-Account header is set correctly
+                            request = route.calls.last.request
+                            assert request.headers["Zus-Account"] == "builder-789"
+                            
+                            # Verify that the request body does NOT include builderID
+                            request_body = json.loads(request.content)
+                            assert "builderID" not in request_body
+
+    @pytest.mark.asyncio
+    async def test_builder_id_does_not_modify_original_resource(self, valid_patient_resource):
+        """Test that providing builder_id does not modify the original resource object."""
+        original_resource = valid_patient_resource.copy()
+        
+        with patch("server.validate_fhir_resource", return_value=(True, None)):
+            with patch.object(server, "compiled_validator", Mock()):
+                with patch.object(server, "FHIR_ALLOW_WRITE", True):
+                    with patch.object(server, "FHIR_ALLOW_READ", False):
+                        with patch.object(
+                            server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"
+                        ):
+                            with respx.mock:
+                                respx.post("http://test-fhir.com/fhir/Patient").mock(
+                                    return_value=httpx.Response(201, json={"id": "123"})
+                                )
+                                
+                                await server.write_fhir_resource.fn(
+                                    valid_patient_resource, {"Zus-Account": "builder-123"}
+                                )
+                                
+                                # Verify original resource is unchanged
+                                assert "builderID" not in original_resource
+                                assert original_resource == valid_patient_resource
+
 
 class TestReadFHIRResource:
     """Tests for read_fhir_resource tool."""
@@ -264,6 +434,46 @@ class TestReadFHIRResource:
 
                 assert "Error" in result
                 assert "not found" in result.lower()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_read_resource_with_builder_id(self, valid_patient_with_id):
+        """Test reading a resource with builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                route = respx.get("http://test-fhir.com/fhir/Patient/patient-123").mock(
+                    return_value=httpx.Response(200, json=valid_patient_with_id)
+                )
+
+                result = await server.read_fhir_resource.fn("Patient", "patient-123", {"Zus-Account": "builder-123"})
+
+                assert route.called
+                assert "Patient" in result
+                assert "patient-123" in result
+                
+                # Verify that the Zus-Account header is set correctly
+                request = route.calls.last.request
+                assert request.headers["Zus-Account"] == "builder-123"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_read_resource_without_builder_id(self, valid_patient_with_id):
+        """Test reading a resource without builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                route = respx.get("http://test-fhir.com/fhir/Patient/patient-123").mock(
+                    return_value=httpx.Response(200, json=valid_patient_with_id)
+                )
+
+                result = await server.read_fhir_resource.fn("Patient", "patient-123")
+
+                assert route.called
+                assert "Patient" in result
+                assert "patient-123" in result
+                
+                # Verify that the Zus-Account header is NOT set
+                request = route.calls.last.request
+                assert "Zus-Account" not in request.headers
 
 
 class TestSearchFHIRResources:
@@ -327,6 +537,58 @@ class TestSearchFHIRResources:
 
             assert "Error" in result
             assert "not allowed" in result.lower()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_search_with_builder_id(self):
+        """Test searching with builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                bundle = {
+                    "resourceType": "Bundle",
+                    "type": "searchset",
+                    "total": 1,
+                    "entry": [{"resource": {"resourceType": "Patient", "id": "1"}}],
+                }
+
+                route = respx.get("http://test-fhir.com/fhir/Patient").mock(
+                    return_value=httpx.Response(200, json=bundle)
+                )
+
+                result = await server.search_fhir_resources.fn("Patient", None, {"Zus-Account": "builder-123"})
+
+                assert route.called
+                assert "Found 1 Patient" in result
+                
+                # Verify that the Zus-Account header is set correctly
+                request = route.calls.last.request
+                assert request.headers["Zus-Account"] == "builder-123"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_search_without_builder_id(self):
+        """Test searching without builder_id parameter."""
+        with patch.object(server, "FHIR_ALLOW_READ", True):
+            with patch.object(server, "FHIR_BASE_URL", "http://test-fhir.com/fhir"):
+                bundle = {
+                    "resourceType": "Bundle",
+                    "type": "searchset",
+                    "total": 1,
+                    "entry": [{"resource": {"resourceType": "Patient", "id": "1"}}],
+                }
+
+                route = respx.get("http://test-fhir.com/fhir/Patient").mock(
+                    return_value=httpx.Response(200, json=bundle)
+                )
+
+                result = await server.search_fhir_resources.fn("Patient")
+
+                assert route.called
+                assert "Found 1 Patient" in result
+                
+                # Verify that the Zus-Account header is NOT set
+                request = route.calls.last.request
+                assert "Zus-Account" not in request.headers
 
 
 class TestGetFHIRConfig:
@@ -497,24 +759,25 @@ class TestGetPatientZusUpid:
         """Test successful retrieval of Zus UPID."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 1,
-                    "entry": [
-                        {
-                            "resource": patient_with_zus_upid
-                        }
-                    ]
-                }
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 1,
+                        "entry": [
+                            {
+                                "resource": patient_with_zus_upid
+                            }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith")
                 
-                assert "Zus UPID: zus-upid-12345" in result
+                    assert "Zus UPID: zus-upid-12345" in result
 
     @pytest.mark.asyncio
     @respx.mock
@@ -522,24 +785,25 @@ class TestGetPatientZusUpid:
         """Test successful retrieval of Zus UPID with builder ID filter."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 1,
-                    "entry": [
-                        {
-                            "resource": patient_with_zus_upid
-                        }
-                    ]
-                }
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 1,
+                        "entry": [
+                            {
+                                "resource": patient_with_zus_upid
+                            }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith", "builder-123")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith", "builder-123")
                 
-                assert "Zus UPID: zus-upid-12345" in result
+                    assert "Zus UPID: zus-upid-12345" in result
 
     @pytest.mark.asyncio
     @respx.mock
@@ -547,20 +811,21 @@ class TestGetPatientZusUpid:
         """Test when no patients are found."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock empty FHIR search response
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 0,
-                    "entry": []
-                }
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock empty FHIR search response
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 0,
+                        "entry": []
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith")
                 
-                assert "No Patient found with name 'John Smith'" in result
+                    assert "No Patient found with name 'John Smith'" in result
 
     @pytest.mark.asyncio
     @respx.mock
@@ -568,24 +833,25 @@ class TestGetPatientZusUpid:
         """Test when patient found but no Zus UPID identifier."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 1,
-                    "entry": [
-                        {
-                            "resource": patient_without_zus_upid
-                        }
-                    ]
-                }
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 1,
+                        "entry": [
+                            {
+                                "resource": patient_without_zus_upid
+                            }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("Jane", "Doe")
+                    result = await server.get_patient_zus_upid.fn("Jane", "Doe")
                 
-                assert "No Zus UPID found for Patient(s) with name 'Jane Doe'" in result
+                    assert "No Zus UPID found for Patient(s) with name 'Jane Doe'" in result
 
     @pytest.mark.asyncio
     @respx.mock
@@ -593,49 +859,50 @@ class TestGetPatientZusUpid:
         """Test when multiple patients with Zus UPIDs are found."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response with multiple patients
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 2,
-                    "entry": [
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-1",
-                                "name": [{"family": "Smith", "given": ["John"]}],
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-1"
-                                    }
-                                ]
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response with multiple patients
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 2,
+                        "entry": [
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-1",
+                                    "name": [{"family": "Smith", "given": ["John"]}],
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-1"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-2",
+                                    "name": [{"family": "Smith", "given": ["Johnny"]}],
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-2"
+                                        }
+                                    ]
+                                }
                             }
-                        },
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-2",
-                                "name": [{"family": "Smith", "given": ["Johnny"]}],
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-2"
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith")
                 
-                assert "Zus UPID: zus-upid-1 (Best match: John Smith)" in result
-                assert "zus-upid-1" in result
-                assert "zus-upid-2" in result
+                    assert "Zus UPID: zus-upid-1 (Best match: John Smith)" in result
+                    assert "zus-upid-1" in result
+                    assert "zus-upid-2" in result
 
     @pytest.mark.asyncio
     async def test_get_zus_upid_read_not_allowed(self):
@@ -663,64 +930,65 @@ class TestGetPatientZusUpid:
         """Test name matching when multiple patients found with clear best match."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response with multiple patients
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 3,
-                    "entry": [
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-1",
-                                "name": [{"family": "Smith", "given": ["John"]}],  # Exact match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-1"
-                                    }
-                                ]
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response with multiple patients
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 3,
+                        "entry": [
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-1",
+                                    "name": [{"family": "Smith", "given": ["John"]}],  # Exact match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-1"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-2",
+                                    "name": [{"family": "Smith", "given": ["Johnny"]}],  # Partial match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-2"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-3",
+                                    "name": [{"family": "Smith", "given": ["Jonathan"]}],  # No match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-3"
+                                        }
+                                    ]
+                                }
                             }
-                        },
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-2",
-                                "name": [{"family": "Smith", "given": ["Johnny"]}],  # Partial match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-2"
-                                    }
-                                ]
-                            }
-                        },
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-3",
-                                "name": [{"family": "Smith", "given": ["Jonathan"]}],  # No match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-3"
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith")
                 
-                # Should return the best match (exact match)
-                assert "Zus UPID: zus-upid-1" in result
-                assert "Best match: John Smith" in result
-                assert "Other matches found:" in result
-                assert "zus-upid-2" in result  # Johnny Smith should be mentioned
+                    # Should return the best match (exact match)
+                    assert "Zus UPID: zus-upid-1" in result
+                    assert "Best match: John Smith" in result
+                    assert "Other matches found:" in result
+                    assert "zus-upid-2" in result  # Johnny Smith should be mentioned
 
     @pytest.mark.asyncio
     @respx.mock
@@ -728,50 +996,51 @@ class TestGetPatientZusUpid:
         """Test when multiple patients found but no clear name match."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response with patients that don't match well
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 2,
-                    "entry": [
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-1",
-                                "name": [{"family": "Johnson", "given": ["Mike"]}],  # No match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-1"
-                                    }
-                                ]
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response with patients that don't match well
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 2,
+                        "entry": [
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-1",
+                                    "name": [{"family": "Johnson", "given": ["Mike"]}],  # No match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-1"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-2",
+                                    "name": [{"family": "Williams", "given": ["Jane"]}],  # No match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-2"
+                                        }
+                                    ]
+                                }
                             }
-                        },
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-2",
-                                "name": [{"family": "Williams", "given": ["Jane"]}],  # No match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-2"
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith")
                 
-                # Should return all patients since no good match
-                assert "Found 2 Patient(s) with Zus UPID(s) (no clear name match):" in result
-                assert "zus-upid-1" in result
-                assert "zus-upid-2" in result
+                    # Should return all patients since no good match
+                    assert "Found 2 Patient(s) with Zus UPID(s) (no clear name match):" in result
+                    assert "zus-upid-1" in result
+                    assert "zus-upid-2" in result
 
     @pytest.mark.asyncio
     @respx.mock
@@ -779,49 +1048,50 @@ class TestGetPatientZusUpid:
         """Test name matching with partial matches."""
         with patch.object(server, "FHIR_BASE_URL", "http://test.com/fhir"):
             with patch.object(server, "FHIR_ALLOW_READ", True):
-                # Mock FHIR search response with partial matches
-                bundle_response = {
-                    "resourceType": "Bundle",
-                    "total": 2,
-                    "entry": [
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-1",
-                                "name": [{"family": "Smith", "given": ["Johnny"]}],  # Partial match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-1"
-                                    }
-                                ]
+                with patch("zus_extensions.FHIR_BASE_URL", "http://test.com/fhir"):
+                    # Mock FHIR search response with partial matches
+                    bundle_response = {
+                        "resourceType": "Bundle",
+                        "total": 2,
+                        "entry": [
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-1",
+                                    "name": [{"family": "Smith", "given": ["Johnny"]}],  # Partial match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-1"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "resource": {
+                                    "resourceType": "Patient",
+                                    "id": "patient-2",
+                                    "name": [{"family": "Smith", "given": ["Johnson"]}],  # Partial match
+                                    "identifier": [
+                                        {
+                                            "system": "https://zusapi.com/fhir/identifier/universal-id",
+                                            "value": "zus-upid-2"
+                                        }
+                                    ]
+                                }
                             }
-                        },
-                        {
-                            "resource": {
-                                "resourceType": "Patient",
-                                "id": "patient-2",
-                                "name": [{"family": "Smith", "given": ["Johnson"]}],  # Partial match
-                                "identifier": [
-                                    {
-                                        "system": "https://zusapi.com/fhir/identifier/universal-id",
-                                        "value": "zus-upid-2"
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
+                        ]
+                    }
                 
-                respx.get("http://test.com/fhir/Patient").mock(
-                    return_value=httpx.Response(200, json=bundle_response)
-                )
+                    respx.get("http://test.com/fhir/Patient").mock(
+                        return_value=httpx.Response(200, json=bundle_response)
+                    )
                 
-                result = await server.get_patient_zus_upid.fn("John", "Smith")
+                    result = await server.get_patient_zus_upid.fn("John", "Smith")
                 
-                # Should return the best partial match (Johnny matches John)
-                assert "Zus UPID: zus-upid-1" in result
-                assert "Best match: Johnny Smith" in result
+                    # Should return the best partial match (Johnny matches John)
+                    assert "Zus UPID: zus-upid-1" in result
+                    assert "Best match: Johnny Smith" in result
 
     def test_calculate_name_similarity_exact_match(self):
         """Test name similarity calculation with exact match."""
