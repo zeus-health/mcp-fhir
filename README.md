@@ -1,6 +1,6 @@
 # MCP FHIR Server
 
-MCP server providing secure read/write access to FHIR APIs with built-in validation.
+MCP server providing read/write access to FHIR APIs with built-in validation.
 
 ## Features
 
